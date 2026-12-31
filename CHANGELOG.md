@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `net` module: measures packet loss and also pings the router, so it can tell whether a problem starts in the local network or beyond it. Shows DNS lookup time and WiFi signal, and warns about slow DNS, weak WiFi and broken or dropped packets.
+- `fan` module: explains fan activity from the hottest sensor, the CPU load and the busiest program.
+- `batt` module: shows power draw, remaining time and battery health, and names what drains the battery (programs, screen). Works with drivers that report charge instead of energy. Batteries of mice and headsets are no longer treated as the system battery.
+
+### Changed
+
+- `net` module: interface counters are shown in readable units and named `received`/`sent` instead of `rx`/`tx`; `Ping latency (avg)` is now named after the host. This also changes the JSON output.
+- `temp` module: sensors are named after their label if there is one, e.g. `k10temp Tctl` instead of `k10temp temp1`.
+- `batt --detailed` shows energy in Wh instead of raw µWh, plus charge cycles.
+
+### Fixed
+
+- `net` module: a failed DNS lookup was only reported as information instead of a warning.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

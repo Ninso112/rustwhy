@@ -1,9 +1,10 @@
 //! Fan activity explanation (fanwhy) - hwmon fan speeds, correlation with temp.
 
+use super::temp::read_hwmon_temps;
 use crate::core::report::{DiagnosticReport, Finding, Metric, MetricValue};
 use crate::core::severity::Severity;
 use crate::core::traits::{DiagnosticModule, ModuleConfig};
-use crate::utils::{list_dir, read_first_line};
+use crate::utils::{cpu_snapshot, list_dir, read_first_line, CpuSnapshot};
 use anyhow::Result;
 use async_trait::async_trait;
 use std::path::Path;
@@ -16,6 +17,42 @@ pub fn module() -> Arc<dyn DiagnosticModule> {
 }
 
 struct FanModule;
+
+/// Explain from the hottest sensor and the CPU load why fans are spinning.
+fn explain(hottest: &(String, i32), cpu: &CpuSnapshot) -> (String, String) {
+    let (sensor, temp) = hottest;
+    let busy = cpu.usage >= 30.0;
+    let is_gpu = ["amdgpu", "nouveau", "nvidia", "radeon", "i915", "xe "]
+        .iter()
+        .any(|chip| sensor.starts_with(chip));
+    let load = match cpu.top.first() {
+        Some((name, usage)) => format!(
+            "CPU load is {:.0}%, mostly {name} ({usage:.0}% of one core).",
+            cpu.usage
+        ),
+        None => format!("CPU load is {:.0}%.", cpu.usage),
+    };
+    if *temp < 60 {
+        return (
+            format!("No heat behind the fan speed: the hottest sensor is {sensor} at {temp}°C"),
+            format!("{load} The speed then comes from the fan curve in the BIOS/UEFI or driver."),
+        );
+    }
+    let level = if *temp >= 80 { "hot" } else { "warm" };
+    let reason = if is_gpu {
+        "The GPU is the hottest part; see 'rustwhy gpu'."
+    } else if busy {
+        "The load explains the heat."
+    } else if *temp >= 80 {
+        "That is little load for this heat: check dust, airflow and thermal paste."
+    } else {
+        "The system may still be cooling down after load."
+    };
+    (
+        format!("Fans are cooling a {level} system: {sensor} is at {temp}°C"),
+        format!("{load} {reason}"),
+    )
+}
 
 fn read_hwmon_fans() -> Vec<(String, u64)> {
     let mut out = Vec::new();
@@ -107,11 +144,60 @@ impl DiagnosticModule for FanModule {
             }
         }
 
-        if report.findings.is_empty() && !fans.is_empty() {
-            report.summary = "Fan speeds within normal range.".into();
+        if fans.iter().all(|(_, rpm)| *rpm == 0) {
+            report.summary = "All fans are off".into();
+        } else if let Some(hottest) = read_hwmon_temps()
+            .into_iter()
+            // Graphics memory is at 60 to 70°C even when idle and says nothing about the load.
+            .filter(|(sensor, _)| sensor != "amdgpu mem")
+            .max_by_key(|t| t.1)
+        {
+            let cpu = cpu_snapshot(1);
+            report.add_metric(Metric {
+                name: format!("Hottest sensor ({})", hottest.0),
+                value: MetricValue::Integer(i64::from(hottest.1)),
+                unit: Some("°C".into()),
+                threshold: None,
+            });
+            report.add_metric(Metric {
+                name: "CPU load".into(),
+                value: MetricValue::Float(f64::from(cpu.usage)),
+                unit: Some("%".into()),
+                threshold: None,
+            });
+            let (message, details) = explain(&hottest, &cpu);
+            report.summary.clone_from(&message);
+            report.add_finding(Finding {
+                severity: Severity::Info,
+                category: "cause".into(),
+                message,
+                details: Some(details),
+            });
         }
 
         report.compute_overall_severity();
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cpu(usage: f32) -> CpuSnapshot {
+        CpuSnapshot {
+            usage,
+            top: vec![("java".into(), 800.0)],
+        }
+    }
+
+    #[test]
+    fn explains_load_dust_gpu_and_fan_curve() {
+        let case = |sensor: &str, temp, load| explain(&(sensor.into(), temp), &cpu(load));
+        let (message, details) = case("k10temp Tctl", 85, 90.0);
+        assert!(message.contains("hot system") && details.contains("mostly java"));
+        assert!(case("k10temp Tctl", 85, 5.0).1.contains("dust"));
+        assert!(case("amdgpu junction", 85, 5.0).1.contains("rustwhy gpu"));
+        assert!(case("k10temp Tctl", 45, 5.0).1.contains("fan curve"));
     }
 }

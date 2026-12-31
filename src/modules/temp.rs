@@ -44,7 +44,8 @@ fn read_thermal_zones() -> Vec<(String, i32)> {
     out
 }
 
-fn read_hwmon_temps() -> Vec<(String, i32)> {
+/// All hwmon temperatures in °C, named after the chip and the sensor label if there is one.
+pub(super) fn read_hwmon_temps() -> Vec<(String, i32)> {
     let mut out = Vec::new();
     let hwmon = Path::new("/sys/class/hwmon");
     if !hwmon.exists() {
@@ -69,7 +70,12 @@ fn read_hwmon_temps() -> Vec<(String, i32)> {
             if fname.starts_with("temp") && fname.ends_with("_input") {
                 if let Ok(Some(s)) = read_first_line(&temp_entry) {
                     if let Ok(millideg) = s.trim().parse::<i32>() {
-                        let label = format!("{} {}", base_name, fname.replace("_input", ""));
+                        let sensor =
+                            read_first_line(&entry.join(fname.replace("_input", "_label")))
+                                .ok()
+                                .flatten()
+                                .unwrap_or_else(|| fname.replace("_input", ""));
+                        let label = format!("{base_name} {sensor}");
                         out.push((label, millideg / 1000));
                     }
                 }

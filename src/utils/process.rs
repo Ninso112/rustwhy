@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 use std::collections::HashMap;
+use sysinfo::System;
 
 /// Get process name from PID by reading /proc/[pid]/comm (or cmdline fallback).
 ///
@@ -63,4 +64,36 @@ pub fn parse_status(pid: u32) -> Result<HashMap<String, String>> {
         }
     }
     Ok(map)
+}
+
+/// Overall CPU usage and the busiest processes.
+#[derive(Debug, Default)]
+pub struct CpuSnapshot {
+    /// Usage of all cores together, 0 to 100 percent.
+    pub usage: f32,
+    /// Name and usage of the busiest processes; 100 percent equals one core.
+    pub top: Vec<(String, f32)>,
+}
+
+/// Measure the CPU load for a short moment, leaving out this process and idle ones.
+#[must_use]
+pub fn cpu_snapshot(top_n: usize) -> CpuSnapshot {
+    let mut sys = System::new_all();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    sys.refresh_all();
+    let own_pid = std::process::id();
+    let mut top: Vec<(String, f32)> = sys
+        .processes()
+        .iter()
+        .filter(|(pid, p)| {
+            p.thread_kind().is_none() && pid.as_u32() != own_pid && p.cpu_usage() >= 5.0
+        })
+        .map(|(_, p)| (p.name().to_string_lossy().into_owned(), p.cpu_usage()))
+        .collect();
+    top.sort_by(|a, b| b.1.total_cmp(&a.1));
+    top.truncate(top_n);
+    CpuSnapshot {
+        usage: sys.global_cpu_usage(),
+        top,
+    }
 }
