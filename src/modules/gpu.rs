@@ -1,7 +1,7 @@
 //! GPU usage explanation (gpuwhy) - NVIDIA/AMD/Intel, utilization, memory.
 //!
 //! This module provides comprehensive GPU diagnostics across all major vendors:
-//! - NVIDIA: via nvidia-smi and optional NVML library
+//! - NVIDIA: via nvidia-smi
 //! - AMD: via sysfs (amdgpu driver)
 //! - Intel: via `intel_gpu_top` and sysfs
 //! - Generic: via /sys/class/drm for basic detection

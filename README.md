@@ -82,13 +82,6 @@ cargo build --release
 sudo cp target/release/rustwhy /usr/local/bin/
 ```
 
-### With NVIDIA GPU Support
-
-```bash
-cargo build --release --features nvidia
-sudo cp target/release/rustwhy /usr/local/bin/
-```
-
 ## 🚀 Usage
 
 ### Quick Diagnostics
@@ -222,7 +215,7 @@ Overall Status: ✅ OK - CPU usage within normal range
 - **System Access**: Some modules require `/proc` and `/sys` access
 - **Optional**: 
   - `systemd` for boot analysis
-  - NVIDIA drivers for GPU diagnostics (with `--features nvidia`)
+  - `nvidia-smi` (part of the NVIDIA driver) for NVIDIA GPU diagnostics
   - Root access for some advanced diagnostics
 
 ## 🤝 Contributing

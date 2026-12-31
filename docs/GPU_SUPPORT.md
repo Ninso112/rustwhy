@@ -86,8 +86,6 @@ nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature
 - NVIDIA driver installed
 - `nvidia-smi` in PATH (usually included with drivers)
 
-**Optional**: NVML library support via `--features nvidia` for programmatic access
-
 #### AMD Backend
 
 **Primary Method**: sysfs (amdgpu driver), no extra tools needed
@@ -414,7 +412,6 @@ See [CONTRIBUTING.md](../.github/CONTRIBUTING.md) for guidelines.
 
 ### NVIDIA
 - [nvidia-smi Documentation](https://developer.nvidia.com/nvidia-system-management-interface)
-- [NVML API Reference](https://docs.nvidia.com/deploy/nvml-api/)
 
 ### AMD
 - [ROCm Documentation](https://rocm.docs.amd.com/)

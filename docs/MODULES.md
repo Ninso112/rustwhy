@@ -26,7 +26,7 @@ Each module answers a "why" question about the system.
 The GPU module provides comprehensive diagnostics across all major GPU vendors with automatic detection and vendor-specific tooling:
 
 **Supported Vendors:**
-- **NVIDIA** - Via nvidia-smi and optional NVML library
+- **NVIDIA** - Via nvidia-smi
 - **AMD** - Via sysfs (amdgpu driver)
 - **Intel** - Via intel_gpu_top and sysfs
 
