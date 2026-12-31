@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 ### Added
 
 - `net` module: measures packet loss and also pings the router, so it can tell whether a problem starts in the local network or beyond it. Shows DNS lookup time and WiFi signal, and warns about slow DNS, weak WiFi and broken or dropped packets.
