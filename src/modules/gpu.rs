@@ -2,7 +2,7 @@
 //!
 //! This module provides comprehensive GPU diagnostics across all major vendors:
 //! - NVIDIA: via nvidia-smi and optional NVML library
-//! - AMD: via rocm-smi, radeontop, and sysfs
+//! - AMD: via sysfs (amdgpu driver)
 //! - Intel: via `intel_gpu_top` and sysfs
 //! - Generic: via /sys/class/drm for basic detection
 
@@ -11,7 +11,7 @@ use crate::core::report::{
 };
 use crate::core::severity::Severity;
 use crate::core::traits::{DiagnosticModule, ModuleConfig};
-use crate::utils::{command_exists, list_dir, read_file_optional, read_first_line, run_cmd};
+use crate::utils::{command_exists, list_dir, read_first_line, run_cmd};
 use anyhow::Result;
 use async_trait::async_trait;
 use std::path::{Path, PathBuf};
@@ -139,11 +139,8 @@ fn get_nvidia_stats(device: &GpuDevice) -> GpuStats {
 
     // Try nvidia-smi first (most reliable)
     if command_exists("nvidia-smi") {
-        // Extract GPU index from card name (e.g., "card0" -> 0)
-        let gpu_index = device.card_name.trim_start_matches("card");
-
         let query = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,fan.speed,clocks.gr";
-        let id_arg = format!("--id={gpu_index}");
+        let id_arg = format!("--id={}", device.pci_id);
         let query_arg = format!("--query-gpu={query}");
         let args = vec![
             "nvidia-smi",
@@ -190,56 +187,16 @@ fn get_nvidia_stats(device: &GpuDevice) -> GpuStats {
     stats
 }
 
-/// Get GPU stats using AMD tools
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+/// Get AMD GPU stats from sysfs
 fn get_amd_stats(device: &GpuDevice) -> GpuStats {
-    let mut stats = GpuStats::default();
-
-    // Try rocm-smi (for modern AMD GPUs with ROCm)
-    if command_exists("rocm-smi") {
-        if let Ok(output) = run_cmd(&[
-            "rocm-smi",
-            "--showuse",
-            "--showmeminfo",
-            "vram",
-            "--showtemp",
-        ]) {
-            // Parse rocm-smi output (format varies, basic parsing)
-            for line in output.lines() {
-                if line.contains("GPU use (%)") {
-                    if let Some(val) = extract_percentage(line) {
-                        stats.utilization = Some(val);
-                    }
-                } else if line.contains("Temperature") {
-                    if let Some(val) = extract_number(line) {
-                        stats.temperature = Some(val as i64);
-                    }
-                } else if line.contains("VRAM Total") {
-                    if let Some(val) = extract_number(line) {
-                        stats.memory_total = Some(val as u64);
-                    }
-                } else if line.contains("VRAM Used") {
-                    if let Some(val) = extract_number(line) {
-                        stats.memory_used = Some(val as u64);
-                    }
-                }
-            }
-        }
-    }
-
-    // Try radeontop (if available)
-    if stats.utilization.is_none() && command_exists("radeontop") {
-        // radeontop requires -d 1 -l 1 for single dump
-        if let Ok(output) = run_cmd(&["radeontop", "-d", "1", "-l", "1"]) {
-            for line in output.lines() {
-                if line.contains("gpu") {
-                    if let Some(val) = extract_percentage(line) {
-                        stats.utilization = Some(val);
-                    }
-                }
-            }
-        }
-    }
+    // Everything comes from sysfs: always present with amdgpu, no extra tools needed.
+    let mut stats = GpuStats {
+        utilization: read_first_line(&device.device_path.join("gpu_busy_percent"))
+            .ok()
+            .flatten()
+            .and_then(|v| v.trim().parse().ok()),
+        ..GpuStats::default()
+    };
 
     // Read from sysfs (amdgpu driver)
     let hwmon_path = find_hwmon_for_device(&device.device_path);
@@ -252,9 +209,12 @@ fn get_amd_stats(device: &GpuDevice) -> GpuStats {
         }
 
         // Power usage
-        if let Ok(Some(power_str)) = read_first_line(&hwmon.join("power1_average")) {
-            if let Ok(power_microwatts) = power_str.parse::<f64>() {
-                stats.power_usage = Some(power_microwatts / 1_000_000.0);
+        for file in ["power1_average", "power1_input"] {
+            if let Ok(Some(power_str)) = read_first_line(&hwmon.join(file)) {
+                if let Ok(power_microwatts) = power_str.parse::<f64>() {
+                    stats.power_usage = Some(power_microwatts / 1_000_000.0);
+                    break;
+                }
             }
         }
 
@@ -359,23 +319,7 @@ fn find_hwmon_for_device(device_path: &Path) -> Option<PathBuf> {
 
 /// Read GPU name from sysfs
 fn read_sysfs_gpu_name(device_path: &Path) -> Option<String> {
-    // Try multiple sources for GPU name
-
-    // 1. Device name from uevent
-    if let Ok(Some(uevent)) = read_file_optional(&device_path.join("uevent")) {
-        for line in uevent.lines() {
-            if line.starts_with("DEVNAME=") || line.starts_with("PCI_SLOT_NAME=") {
-                return Some(line.split('=').nth(1)?.to_string());
-            }
-        }
-    }
-
-    // 2. Device description from modalias or device
-    if let Ok(Some(device_id)) = read_first_line(&device_path.join("device")) {
-        return Some(format!("GPU Device {device_id}"));
-    }
-
-    // 3. Use lspci if available
+    // Marketing name via lspci, otherwise the PCI device ID
     if command_exists("lspci") {
         let pci_addr = device_path
             .canonicalize()
@@ -393,28 +337,10 @@ fn read_sysfs_gpu_name(device_path: &Path) -> Option<String> {
         }
     }
 
-    None
-}
-
-/// Extract percentage value from a line
-fn extract_percentage(line: &str) -> Option<f64> {
-    for word in line.split_whitespace() {
-        if word.ends_with('%') {
-            if let Ok(val) = word.trim_end_matches('%').parse::<f64>() {
-                return Some(val);
-            }
-        }
+    if let Ok(Some(device_id)) = read_first_line(&device_path.join("device")) {
+        return Some(format!("GPU Device {device_id}"));
     }
-    None
-}
 
-/// Extract first number from a line
-fn extract_number(line: &str) -> Option<f64> {
-    for word in line.split_whitespace() {
-        if let Ok(val) = word.parse::<f64>() {
-            return Some(val);
-        }
-    }
     None
 }
 
@@ -429,7 +355,7 @@ impl DiagnosticModule for GpuModule {
     }
 
     #[allow(clippy::too_many_lines)]
-    async fn run(&self, config: &ModuleConfig) -> Result<DiagnosticReport> {
+    async fn run(&self, _config: &ModuleConfig) -> Result<DiagnosticReport> {
         let mut report = DiagnosticReport::new("gpu", "GPU diagnostics");
 
         // Discover all GPUs
@@ -503,7 +429,7 @@ impl DiagnosticModule for GpuModule {
                         message: format!("{gpu_label} is under high load ({util:.1}%)"),
                         details: Some("GPU is near maximum utilization. This may cause performance bottlenecks.".into()),
                     });
-                } else if util < 5.0 && config.verbose {
+                } else if util < 5.0 {
                     report.add_finding(Finding {
                         severity: Severity::Info,
                         category: "utilization".into(),
@@ -588,7 +514,15 @@ impl DiagnosticModule for GpuModule {
                 report.add_metric(Metric {
                     name: format!("{gpu_label} - Fan Speed"),
                     value: MetricValue::Integer(fan),
-                    unit: Some("RPM".into()),
+                    // nvidia-smi reports percent, hwmon reports RPM
+                    unit: Some(
+                        if device.vendor == GpuVendor::Nvidia {
+                            "%"
+                        } else {
+                            "RPM"
+                        }
+                        .into(),
+                    ),
                     threshold: None,
                 });
             }

@@ -28,15 +28,11 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub json: bool,
 
-    /// Verbose output with additional details
-    #[arg(short, long, global = true)]
-    pub verbose: bool,
-
     /// Disable colored output
     #[arg(long, global = true)]
     pub no_color: bool,
 
-    /// Suppress non-essential output
+    /// Show only the status and findings that need attention
     #[arg(short, long, global = true)]
     pub quiet: bool,
 }
@@ -45,17 +41,9 @@ pub struct Cli {
 pub enum Commands {
     /// Analyze boot performance and slow services
     Boot {
-        /// Show systemd blame output
-        #[arg(long)]
-        blame: bool,
-
         /// Show critical boot chain
         #[arg(long)]
         critical: bool,
-
-        /// Show overall boot time breakdown
-        #[arg(long)]
-        time: bool,
 
         /// Number of slowest services to show
         #[arg(long, default_value = "10")]
@@ -76,7 +64,7 @@ pub enum Commands {
         #[arg(long, default_value = "2")]
         interval: u64,
 
-        /// Group by user
+        /// Show CPU usage per user instead of per process
         #[arg(long)]
         by_user: bool,
     },
@@ -94,10 +82,6 @@ pub enum Commands {
         /// Number of top processes to show
         #[arg(long, default_value = "10")]
         top: usize,
-
-        /// Show cache breakdown
-        #[arg(long)]
-        cache: bool,
     },
 
     /// Analyze disk space usage
@@ -105,7 +89,7 @@ pub enum Commands {
         /// Path to analyze (default: /)
         path: Option<String>,
 
-        /// Maximum depth for directory analysis
+        /// Directory levels to list (the scan itself always covers everything)
         #[arg(long, default_value = "3")]
         depth: usize,
 
@@ -117,7 +101,7 @@ pub enum Commands {
         #[arg(long)]
         large: Option<String>,
 
-        /// Include hidden files
+        /// List hidden files and directories individually (they always count in the total)
         #[arg(long)]
         hidden: bool,
     },
@@ -147,21 +131,13 @@ pub enum Commands {
         #[arg(long, default_value = "8.8.8.8")]
         host: String,
 
-        /// Run full diagnostic suite
-        #[arg(long)]
-        full: bool,
-
-        /// Only test DNS resolution
+        /// Only test DNS resolution, skip ping and interfaces
         #[arg(long)]
         dns_only: bool,
 
         /// Number of ping packets
-        #[arg(long, default_value = "5")]
-        count: usize,
-
-        /// Show interface statistics
-        #[arg(long)]
-        interfaces: bool,
+        #[arg(long, default_value = "3", value_parser = clap::value_parser!(u32).range(1..=100))]
+        count: u32,
     },
 
     /// Explain fan activity
@@ -174,13 +150,9 @@ pub enum Commands {
         #[arg(long, default_value = "2")]
         interval: u64,
 
-        /// Temperature threshold for alerts (Celsius)
+        /// Report fans running faster than this (RPM)
         #[arg(long)]
-        threshold: Option<f32>,
-
-        /// Show all sensors
-        #[arg(long)]
-        all_sensors: bool,
+        threshold: Option<u64>,
     },
 
     /// Analyze system temperature
@@ -188,10 +160,6 @@ pub enum Commands {
         /// Continuous monitoring mode
         #[arg(short, long)]
         watch: bool,
-
-        /// Show all available sensors
-        #[arg(long)]
-        all_sensors: bool,
 
         /// Only show critical temperatures
         #[arg(long)]
@@ -208,21 +176,9 @@ pub enum Commands {
         #[arg(short, long)]
         watch: bool,
 
-        /// Force NVIDIA GPU detection
-        #[arg(long)]
-        nvidia: bool,
-
-        /// Force AMD GPU detection
-        #[arg(long)]
-        amd: bool,
-
-        /// Force Intel GPU detection
-        #[arg(long)]
-        intel: bool,
-
-        /// Show GPU processes
-        #[arg(long)]
-        processes: bool,
+        /// Update interval in seconds
+        #[arg(long, default_value = "2")]
+        interval: u64,
     },
 
     /// Explain battery drain
@@ -235,32 +191,20 @@ pub enum Commands {
         #[arg(short, long)]
         detailed: bool,
 
-        /// Show process wakeups
-        #[arg(long)]
-        wakeups: bool,
-
-        /// Show power history
-        #[arg(long)]
-        history: bool,
+        /// Update interval in seconds
+        #[arg(long, default_value = "2")]
+        interval: u64,
     },
 
     /// Diagnose sleep/suspend issues
     Sleep {
-        /// Show systemd inhibitors
+        /// List all inhibitors, not only those that prevent suspend
         #[arg(long)]
         inhibitors: bool,
 
-        /// Show wake sources
+        /// Show devices that may wake the system
         #[arg(long)]
         wake_sources: bool,
-
-        /// Show last N sleep events
-        #[arg(long)]
-        history: Option<usize>,
-
-        /// Test suspend capability
-        #[arg(long)]
-        test: bool,
     },
 
     /// Diagnose USB device issues
@@ -269,17 +213,9 @@ pub enum Commands {
         #[arg(long)]
         device: Option<String>,
 
-        /// Show USB device tree
-        #[arg(long)]
-        tree: bool,
-
         /// Show recent dmesg for USB
         #[arg(long)]
         dmesg: bool,
-
-        /// Show power information
-        #[arg(long)]
-        power: bool,
     },
 
     /// Diagnose mount point issues
@@ -287,17 +223,9 @@ pub enum Commands {
         /// Specific mountpoint to analyze
         mountpoint: Option<String>,
 
-        /// Analyze all mount points
-        #[arg(long)]
-        all: bool,
-
         /// Check NFS mounts
         #[arg(long)]
         nfs: bool,
-
-        /// Run filesystem checks
-        #[arg(long)]
-        check: bool,
 
         /// Show mount options
         #[arg(long)]
@@ -323,7 +251,6 @@ pub enum Commands {
 pub enum OutputFormat {
     Terminal,
     Json,
-    Html,
 }
 
 #[derive(Clone, ValueEnum)]

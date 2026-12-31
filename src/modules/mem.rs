@@ -33,7 +33,12 @@ fn read_meminfo() -> Result<std::collections::HashMap<String, u64>> {
 fn add_top_memory_processes(report: &mut DiagnosticReport, top_n: usize) {
     let mut sys = System::new_all();
     sys.refresh_all();
-    let mut processes: Vec<_> = sys.processes().iter().collect();
+    // sysinfo also lists threads on Linux, each with the RSS of the whole process.
+    let mut processes: Vec<_> = sys
+        .processes()
+        .iter()
+        .filter(|(_, p)| p.thread_kind().is_none())
+        .collect();
     processes.sort_by_key(|b| std::cmp::Reverse(b.1.memory()));
     for (pid, proc_ref) in processes.into_iter().take(top_n) {
         let rss = proc_ref.memory();
@@ -79,9 +84,6 @@ impl DiagnosticModule for MemModule {
         // Values in kB
         let mem_total_kb = meminfo.get("MemTotal").copied().unwrap_or(0);
         let mem_avail_kb = meminfo.get("MemAvailable").copied().unwrap_or(0);
-        let _mem_free_kb = meminfo.get("MemFree").copied().unwrap_or(0);
-        let _buffers_kb = meminfo.get("Buffers").copied().unwrap_or(0);
-        let _cached_kb = meminfo.get("Cached").copied().unwrap_or(0);
         let swap_total_kb = meminfo.get("SwapTotal").copied().unwrap_or(0);
         let swap_free_kb = meminfo.get("SwapFree").copied().unwrap_or(0);
 
@@ -116,6 +118,31 @@ impl DiagnosticModule for MemModule {
                 critical: 95.0,
             }),
         });
+        if config
+            .extra_args
+            .get("detailed")
+            .is_some_and(|s| s == "true")
+        {
+            for (name, key) in [
+                ("Free", "MemFree"),
+                ("Programs (anonymous)", "AnonPages"),
+                ("File cache", "Cached"),
+                ("Buffers", "Buffers"),
+                ("Shared memory/tmpfs (part of cache)", "Shmem"),
+                ("Kernel, reclaimable", "SReclaimable"),
+                ("Kernel, not reclaimable", "SUnreclaim"),
+                ("Waiting for write-back", "Dirty"),
+            ] {
+                if let Some(kb) = meminfo.get(key) {
+                    report.add_metric(Metric {
+                        name: name.into(),
+                        value: MetricValue::Text(format_bytes(kb * 1024)),
+                        unit: None,
+                        threshold: None,
+                    });
+                }
+            }
+        }
         if config.extra_args.get("swap").is_some_and(|s| s == "true") {
             let swap_used_kb = swap_total_kb.saturating_sub(swap_free_kb);
             if swap_total_kb > 0 {

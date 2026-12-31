@@ -180,7 +180,6 @@ Configuration passed to modules during execution.
 
 ```rust
 pub struct ModuleConfig {
-    pub verbose: bool,
     pub watch: bool,
     pub interval: u64,      // seconds
     pub top_n: usize,       // number of top items to show
@@ -193,7 +192,6 @@ pub struct ModuleConfig {
 
 ```rust
 ModuleConfig {
-    verbose: false,
     watch: false,
     interval: 2,
     top_n: 10,
@@ -533,7 +531,6 @@ async fn main() -> anyhow::Result<()> {
     
     // Create configuration
     let config = ModuleConfig {
-        verbose: true,
         watch: false,
         interval: 2,
         top_n: 15,

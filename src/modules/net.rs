@@ -16,9 +16,9 @@ pub fn module() -> Arc<dyn DiagnosticModule> {
 
 struct NetModule;
 
-fn check_ping_latency(report: &mut DiagnosticReport, host: &str) {
+fn check_ping_latency(report: &mut DiagnosticReport, host: &str, count: &str) {
     let ping_out = std::process::Command::new("ping")
-        .args(["-c", "3", "-W", "2", host])
+        .args(["-c", count, "-W", "2", host])
         .output();
     if let Ok(output) = ping_out {
         let out = String::from_utf8_lossy(&output.stdout);
@@ -170,14 +170,24 @@ impl DiagnosticModule for NetModule {
             threshold: None,
         });
 
+        let dns_only = config
+            .extra_args
+            .get("dns_only")
+            .is_some_and(|s| s == "true");
+        let count = config.extra_args.get("count").map_or("3", String::as_str);
+
         // Ping (capture output even on failure so we can report)
-        check_ping_latency(&mut report, host);
+        if !dns_only {
+            check_ping_latency(&mut report, host, count);
+        }
 
         // DNS resolution (try getent or host)
         check_dns_resolution(&mut report, host);
 
         // Interface stats from /proc/net/dev
-        collect_interface_stats(&mut report);
+        if !dns_only {
+            collect_interface_stats(&mut report);
+        }
 
         if report.overall_severity == Severity::Ok {
             report.add_recommendation(Recommendation {

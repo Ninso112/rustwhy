@@ -70,7 +70,7 @@ impl DiagnosticModule for FanModule {
         let threshold = config
             .extra_args
             .get("threshold")
-            .and_then(|s| s.parse::<f32>().ok());
+            .and_then(|s| s.parse::<u64>().ok());
 
         let fans = read_hwmon_fans();
         if fans.is_empty() {
@@ -92,9 +92,7 @@ impl DiagnosticModule for FanModule {
             });
         }
 
-        if let Some(thresh) = threshold {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let rpm_threshold = (thresh as u64).saturating_mul(100);
+        if let Some(rpm_threshold) = threshold {
             for (label, rpm) in &fans {
                 if *rpm > rpm_threshold {
                     report.add_finding(Finding {

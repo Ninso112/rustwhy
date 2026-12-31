@@ -141,8 +141,14 @@ rustwhy all
 rustwhy cpu --json
 rustwhy all --json
 
-# Verbose output with additional details
-rustwhy mem --verbose
+# Only status and problems, e.g. for a quick health check
+rustwhy all --quiet
+
+# CPU usage per user
+rustwhy cpu --by-user
+
+# Which devices may wake the system
+rustwhy sleep --wake-sources
 
 # Filter disk analysis
 rustwhy disk --large 100M --old 90  # Files >100MB and >90 days old
