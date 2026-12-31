@@ -9,7 +9,7 @@ use clap::{Parser, Subcommand, ValueEnum};
     version,
     about = "🔍 Unified Linux System Diagnostics - Understand WHY things happen",
     long_about = "RustWhy is a comprehensive system diagnostic tool that explains \
-                  why your Linux system behaves a certain way. It combines 13 \
+                  why your Linux system behaves a certain way. It combines 14 \
                   specialized diagnostic modules into one powerful CLI.",
     after_help = "EXAMPLES:\n    \
                   rustwhy cpu                  # Quick CPU analysis\n    \
@@ -205,6 +205,17 @@ pub enum Commands {
         /// Show devices that may wake the system
         #[arg(long)]
         wake_sources: bool,
+    },
+
+    /// Explain when and why the system woke from sleep
+    Wake {
+        /// Show only the last N wakeups (default: 5, or all with --since)
+        #[arg(long, value_name = "N")]
+        last: Option<usize>,
+
+        /// Show wakeups since a time, e.g. "2 days ago" or "2026-01-31 08:00"
+        #[arg(long, value_name = "TIME")]
+        since: Option<String>,
     },
 
     /// Diagnose USB device issues

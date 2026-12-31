@@ -6,7 +6,7 @@
 
 **Unified Linux System Diagnostics – Understand WHY things happen**
 
-RustWhy is a comprehensive system diagnostic tool that explains why your Linux system behaves a certain way. It combines 13 specialized diagnostic modules into one powerful CLI, providing actionable insights in plain language.
+RustWhy is a comprehensive system diagnostic tool that explains why your Linux system behaves a certain way. It combines 14 specialized diagnostic modules into one powerful CLI, providing actionable insights in plain language.
 
 ## ✨ Features
 
@@ -25,6 +25,7 @@ RustWhy is a comprehensive system diagnostic tool that explains why your Linux s
 | 🎮 **GPU Analysis** | `rustwhy gpu` | Comprehensive GPU diagnostics (NVIDIA/AMD/Intel) |
 | 🔋 **Battery Analysis** | `rustwhy batt` | Diagnose battery drain and power consumption |
 | 😴 **Sleep Diagnostics** | `rustwhy sleep` | Identify sleep/suspend inhibitors |
+| ⏰ **Wakeup History** | `rustwhy wake` | See when and why the system woke from sleep |
 | 🔌 **USB Diagnostics** | `rustwhy usb` | Troubleshoot USB device issues |
 | 📁 **Mount Diagnostics** | `rustwhy mount` | Debug filesystem mount problems |
 
@@ -150,6 +151,9 @@ rustwhy cpu --by-user
 # Which devices may wake the system
 rustwhy sleep --wake-sources
 
+# What woke the system in the last week
+rustwhy wake --since "1 week ago"
+
 # Filter disk analysis
 rustwhy disk --large 100M --old 90  # Files >100MB and >90 days old
 
@@ -253,7 +257,7 @@ This project is licensed under the GPL-3.0 License – see the [LICENSE](LICENSE
 RustWhy consolidates and reimplements in Rust the functionality of these Python diagnostic tools:
 - bootwhy, cpuwhy, memwhy, diskwhy, iowhy
 - netwhy, fanwhy, tempwhy, gpuwhy
-- battwhy, sleepwhy, usbwhy, mountwhy
+- battwhy, sleepwhy, wakewhy, usbwhy, mountwhy
 
 ## 🌟 Star History
 

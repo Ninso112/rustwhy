@@ -87,3 +87,13 @@ fn removed_flags_are_rejected() {
             .failure();
     }
 }
+
+#[test]
+fn wake_rejects_invalid_time() {
+    Command::cargo_bin("rustwhy")
+        .unwrap()
+        .args(["wake", "--since", "not a time"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("journalctl"));
+}

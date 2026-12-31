@@ -2,7 +2,7 @@
 
 ## Overview
 
-RustWhy is a unified Linux system diagnostics tool that combines 13 specialized diagnostic modules into one powerful CLI. This document provides a comprehensive status overview of the project.
+RustWhy is a unified Linux system diagnostics tool that combines 14 specialized diagnostic modules into one powerful CLI. This document provides a comprehensive status overview of the project.
 
 **Repository**: https://github.com/Ninso112/rustwhy  
 **License**: GPL-3.0  
@@ -24,7 +24,7 @@ RustWhy is a unified Linux system diagnostics tool that combines 13 specialized 
 - [x] Watch mode for continuous monitoring
 - [x] Shell completions (Bash, Zsh, Fish, PowerShell)
 
-### Diagnostic Modules (13/13 implemented)
+### Diagnostic Modules (14/14 implemented)
 
 - [x] **Boot Module** - systemd-analyze integration, boot performance
 - [x] **CPU Module** - Load average, top processes, CPU usage
@@ -37,6 +37,7 @@ RustWhy is a unified Linux system diagnostics tool that combines 13 specialized 
 - [x] **GPU Module** - NVIDIA/AMD/Intel GPU detection and stats
 - [x] **Battery Module** - Power supply monitoring, drain analysis
 - [x] **Sleep Module** - Suspend/sleep inhibitor detection
+- [x] **Wake Module** - Wakeup history and causes
 - [x] **USB Module** - USB device tree and diagnostics
 - [x] **Mount Module** - Mount point analysis and troubleshooting
 
@@ -100,7 +101,7 @@ Total:             ~7,300 lines
 
 | Category | Count | Status |
 |----------|-------|--------|
-| Diagnostic Modules | 13 | ✅ Complete |
+| Diagnostic Modules | 14 | ✅ Complete |
 | Core Components | 5 | ✅ Complete |
 | Utility Functions | 7 | ✅ Complete |
 | Output Formatters | 3 | ✅ Complete |
@@ -119,7 +120,7 @@ Total:             ~7,300 lines
 
 ### Implemented Features
 
-1. **Multi-module diagnostics** - All 13 modules functional
+1. **Multi-module diagnostics** - All 14 modules functional
 2. **Watch mode** - Real-time monitoring for applicable modules
 3. **JSON output** - Machine-readable format
 4. **Colored terminal** - User-friendly output with colors
@@ -183,7 +184,7 @@ Total:             ~7,300 lines
 - [x] Installation instructions (source)
 - [x] Usage examples (basic and advanced)
 - [x] Command-line reference (all flags)
-- [x] Module descriptions (all 13 modules)
+- [x] Module descriptions (all 14 modules)
 - [x] Output format examples
 - [x] Troubleshooting guide
 
@@ -296,7 +297,7 @@ Total:             ~7,300 lines
 
 ### Strengths
 
-1. **Comprehensive** - 13 modules covering all major system aspects
+1. **Comprehensive** - 14 modules covering all major system aspects
 2. **Well-documented** - 2,500+ lines of documentation
 3. **Type-safe** - Written in safe Rust with strong typing
 4. **Tested** - Integration and unit tests
@@ -362,7 +363,7 @@ All core features are implemented, tested, and documented. The project is ready 
 
 ### Summary
 
-RustWhy is a fully functional, well-documented, and thoroughly tested system diagnostic tool. All 13 modules are operational, the codebase is clean (no warnings), comprehensive documentation is in place, and the project follows best practices for open-source Rust projects.
+RustWhy is a fully functional, well-documented, and thoroughly tested system diagnostic tool. All 14 modules are operational, the codebase is clean (no warnings), comprehensive documentation is in place, and the project follows best practices for open-source Rust projects.
 
 The project is **GitHub Ready** with:
 - Complete README with badges

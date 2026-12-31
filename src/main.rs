@@ -226,6 +226,15 @@ fn command_to_module_config(cli: &Cli) -> anyhow::Result<(&'static str, ModuleCo
             set("wake_sources", wake_sources.to_string());
             "sleep"
         }
+        Commands::Wake { last, since } => {
+            if let Some(last) = last {
+                set("last", last.to_string());
+            }
+            if let Some(since) = since {
+                set("since", since.clone());
+            }
+            "wake"
+        }
         Commands::Usb { device, dmesg } => {
             if let Some(device) = device {
                 set("device", device.clone());

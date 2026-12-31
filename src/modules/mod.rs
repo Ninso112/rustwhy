@@ -13,6 +13,7 @@ mod net;
 mod sleep;
 mod temp;
 mod usb;
+mod wake;
 
 pub use batt::module as batt_module;
 pub use boot::module as boot_module;
@@ -27,6 +28,7 @@ pub use net::module as net_module;
 pub use sleep::module as sleep_module;
 pub use temp::module as temp_module;
 pub use usb::module as usb_module;
+pub use wake::module as wake_module;
 
 use crate::core::traits::DiagnosticModule;
 use std::sync::Arc;
@@ -46,6 +48,7 @@ pub fn get_module(name: &str) -> Option<Arc<dyn DiagnosticModule>> {
         "gpu" => Some(gpu_module()),
         "batt" => Some(batt_module()),
         "sleep" => Some(sleep_module()),
+        "wake" => Some(wake_module()),
         "usb" => Some(usb_module()),
         "mount" => Some(mount_module()),
         _ => None,
@@ -67,6 +70,7 @@ pub fn all_modules() -> Vec<Arc<dyn DiagnosticModule>> {
         gpu_module(),
         batt_module(),
         sleep_module(),
+        wake_module(),
         usb_module(),
         mount_module(),
     ]

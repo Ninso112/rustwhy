@@ -15,6 +15,7 @@ Each module answers a "why" question about the system.
 | gpu    | `rustwhy gpu`   | Why is GPU busy/idle? (Comprehensive multi-vendor support: NVIDIA/AMD/Intel) |
 | batt   | `rustwhy batt`  | Why is battery draining? (power_supply, wakeups) |
 | sleep  | `rustwhy sleep` | Why won't it sleep? (inhibitors, wake sources) |
+| wake   | `rustwhy wake`  | Why did it wake up? (kernel log, wakeup IRQ) |
 | usb    | `rustwhy usb`   | Why isn't USB working? (device tree, dmesg) |
 | mount  | `rustwhy mount`| Why is mount failing? (/proc/mounts, fstab, NFS) |
 

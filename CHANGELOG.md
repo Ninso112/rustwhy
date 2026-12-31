@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `wake` module: shows when the system woke from suspend or hibernation, how long it slept and what woke it, as far as the kernel recorded it. Supports `--last` and `--since`. Replaces the Python tool `wakewhy`.
+
 ## [0.1.0] - 2026-12-31
 
 First release. Entries under Changed and Fixed, including the breaking ones, refer to earlier builds from git (e.g. `rustwhy-git`).
