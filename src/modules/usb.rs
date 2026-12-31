@@ -41,13 +41,10 @@ impl DiagnosticModule for UsbModule {
                     unit: None,
                     threshold: None,
                 });
-                for line in lines.iter().take(15) {
-                    let line = line.trim();
-                    if let Some(filter) = device_filter {
-                        if !line.to_lowercase().contains(&filter.to_lowercase()) {
-                            continue;
-                        }
-                    }
+                let matching = lines.iter().map(|l| l.trim()).filter(|line| {
+                    device_filter.is_none_or(|f| line.to_lowercase().contains(&f.to_lowercase()))
+                });
+                for line in matching {
                     report.add_finding(Finding {
                         severity: Severity::Info,
                         category: "usb".into(),

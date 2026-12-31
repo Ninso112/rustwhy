@@ -31,7 +31,6 @@ pub trait DiagnosticModule: Send + Sync {
 /// Configuration passed to each module when running.
 #[derive(Debug, Clone)]
 pub struct ModuleConfig {
-    pub verbose: bool,
     pub watch: bool,
     pub interval: u64,
     pub top_n: usize,
@@ -42,7 +41,6 @@ pub struct ModuleConfig {
 impl Default for ModuleConfig {
     fn default() -> Self {
         Self {
-            verbose: false,
             watch: false,
             interval: 2,
             top_n: 10,

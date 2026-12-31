@@ -9,11 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Flags that were accepted but ignored now work: `--quiet`, `boot --critical`, `cpu --by-user`, `mem --detailed`, `net --count`, `net --dns-only`, `gpu --watch`, `batt --watch` and `sleep --wake-sources`. `gpu` and `batt` also accept `--interval`.
 - Watch mode implementation in `main.rs` for `cpu`, `io`, `fan`, `temp`, and `gpu` (previously a no-op flag).
 - Unit tests for `core::severity`, `core::report`, `utils::parse`, and `utils::format`.
 
 ### Fixed
 
+- `disk` module: totals counted only files up to `--depth`, skipped hidden files and included pseudo filesystems (128 TiB for `/proc/kcore`). It now adds up allocated space on the whole filesystem, counts hard links once and shows how full the filesystem is. `--old` now filters; an invalid `--large` is an error.
+- `boot` module: total boot time showed only the first phase (usually firmware); time spans such as `1min 2.3s` are parsed correctly and each phase is listed.
+- `gpu` module: AMD utilization was missing and total VRAM was wrong; both now come from sysfs. GPUs are shown by name instead of PCI address. NVIDIA GPUs are queried by PCI address, and their fan speed is labelled `%` instead of `RPM`.
+- `mount` module: options such as `errors=remount-ro` were reported as read-only.
+- `sleep` module: inhibitors were only checked with `--inhibitors`. They are now always checked and rated by whether they block suspend.
+- `cpu` and `mem` modules: threads were listed as separate processes.
+- `usb` module: `--device` only searched the first 15 devices, and longer device lists were cut off.
+- `io` module: showed totals since boot; it now measures current rates over one second.
 - `mem` module: `--swap` flag was effectively always on; the inverted `is_none_or` check now correctly defaults to off.
 - `batt` module: `upower` recommendation was always emitted, even when no battery was present.
 - `net` module: DNS resolution emitted a `Severity::Ok` finding, which contradicted the severity ordering; now reported as a `Metric` and a real `Warning` finding on failure.
@@ -22,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** removed flags that had no useful effect: `--verbose`, `boot --blame/--time`, `mem --cache`, `net --full/--interfaces`, `fan --all-sensors`, `temp --all-sensors`, `gpu --nvidia/--amd/--intel/--processes`, `batt --wakeups/--history`, `sleep --history/--test`, `usb --tree/--power`, `mount --all/--check` and `all --format html`. What `--blame`, `--time`, `--interfaces`, `--all-sensors` and `mount --all` asked for is always shown.
+- **Breaking:** `fan --threshold` takes RPM; it used to be documented as °C and was multiplied by 100.
+- `rustwhy all` reports only filesystem usage for `disk`; run `rustwhy disk <path>` for a full scan.
+- Removed the unused `regex` dependency.
 - `run_module` now dispatches module work through `tokio::task::spawn_blocking` so synchronous procfs/sysfs reads never stall the async runtime.
 - Removed unused dependencies from `Cargo.toml`: `nix`, `procfs`, `dns-lookup`, `surge-ping`, `reqwest`, `lazy_static`, `indicatif`, `console`, `tracing`, `tracing-subscriber`, `thiserror`, `toml`, `nvml-wrapper`, `mockall`. Keeps the `nvidia` feature as a no-op stub for now (NVML bindings are no longer wired in).
 

@@ -1,13 +1,14 @@
 //! Disk I/O explanation (iowhy) - /proc/diskstats, per-process I/O.
 
-use crate::core::report::{DiagnosticReport, Finding, Metric, MetricValue, Recommendation};
+use crate::core::report::{DiagnosticReport, Finding, Metric, MetricValue};
 use crate::core::severity::Severity;
 use crate::core::traits::{DiagnosticModule, ModuleConfig};
-use crate::utils::format_bytes;
+use crate::utils::{format_bytes, is_root, process_name};
 use anyhow::Result;
 use async_trait::async_trait;
-use std::path::Path;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// Returns the explain high disk I/O and identify top readers/writers diagnostic module.
 #[must_use]
@@ -16,6 +17,31 @@ pub fn module() -> Arc<dyn DiagnosticModule> {
 }
 
 struct IoModule;
+
+/// How long I/O is observed; /proc only has counters since boot or process start.
+const SAMPLE: Duration = Duration::from_secs(1);
+
+/// Bytes per second between two counter readings.
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn rate(before: u64, after: u64, elapsed: Duration) -> u64 {
+    (after.saturating_sub(before) as f64 / elapsed.as_secs_f64()) as u64
+}
+
+/// Read and written bytes of every process we may inspect.
+fn read_all_process_io() -> HashMap<u32, (u64, u64)> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return HashMap::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| e.file_name().to_string_lossy().parse::<u32>().ok())
+        .filter_map(|pid| Some((pid, read_process_io(pid)?)))
+        .collect()
+}
 
 fn read_diskstats() -> Result<Vec<(String, u64, u64)>> {
     let content = std::fs::read_to_string("/proc/diskstats")?;
@@ -66,80 +92,94 @@ impl DiagnosticModule for IoModule {
         let mut report = DiagnosticReport::new("io", "Disk I/O analysis");
         let device_filter = config.extra_args.get("device").map(String::as_str);
 
-        if let Ok(devices) = read_diskstats() {
-            for (name, read_bytes, write_bytes) in devices {
-                if name.starts_with("ram") || name.starts_with("loop") {
-                    continue;
-                }
-                if let Some(ref dev) = device_filter {
-                    if !name.contains(dev) {
-                        continue;
-                    }
-                }
-                let total = read_bytes + write_bytes;
-                if total > 0 {
-                    report.add_metric(Metric {
-                        name: format!("{name} read"),
-                        value: MetricValue::Text(format_bytes(read_bytes)),
-                        unit: None,
-                        threshold: None,
-                    });
-                    report.add_metric(Metric {
-                        name: format!("{name} write"),
-                        value: MetricValue::Text(format_bytes(write_bytes)),
-                        unit: None,
-                        threshold: None,
-                    });
-                }
+        let devices_before: HashMap<String, (u64, u64)> = read_diskstats()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, r, w)| (name, (r, w)))
+            .collect();
+        let procs_before = read_all_process_io();
+        let start = Instant::now();
+        std::thread::sleep(SAMPLE);
+        let devices_after = read_diskstats().unwrap_or_default();
+        let procs_after = read_all_process_io();
+        let elapsed = start.elapsed();
+
+        for (name, read_bytes, write_bytes) in devices_after {
+            if name.starts_with("ram") || name.starts_with("loop") {
+                continue;
+            }
+            if device_filter.is_some_and(|dev| !name.contains(dev)) {
+                continue;
+            }
+            let Some(&(read_before, write_before)) = devices_before.get(&name) else {
+                continue;
+            };
+            let read = rate(read_before, read_bytes, elapsed);
+            let write = rate(write_before, write_bytes, elapsed);
+            if read + write == 0 {
+                continue;
+            }
+            for (kind, value) in [("read", read), ("write", write)] {
+                report.add_metric(Metric {
+                    name: format!("{name} {kind}"),
+                    value: MetricValue::Text(format!("{}/s", format_bytes(value))),
+                    unit: None,
+                    threshold: None,
+                });
             }
         }
 
-        let proc_path = Path::new("/proc");
-        let mut process_io: Vec<(u32, String, u64, u64)> = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(proc_path) {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                if let Ok(pid) = name.to_string_lossy().parse::<u32>() {
-                    if let Some((r, w)) = read_process_io(pid) {
-                        let total = r + w;
-                        if total > 10 * 1024 * 1024 {
-                            let comm = std::fs::read_to_string(format!("/proc/{pid}/comm"))
-                                .unwrap_or_else(|_| format!("pid {pid}"));
-                            let comm = comm.trim_end().to_string();
-                            process_io.push((pid, comm, r, w));
-                        }
-                    }
-                }
-            }
-        }
-        process_io.sort_by_key(|b: &(u32, String, u64, u64)| std::cmp::Reverse(b.2 + b.3));
-        for (pid, comm, r, w) in process_io.into_iter().take(config.top_n) {
+        let mut active: Vec<(u32, u64, u64, (u64, u64))> = procs_after
+            .into_iter()
+            .filter_map(|(pid, (r, w))| {
+                let &(r0, w0) = procs_before.get(&pid)?;
+                let (read, write) = (rate(r0, r, elapsed), rate(w0, w, elapsed));
+                (read + write > 0).then_some((pid, read, write, (r, w)))
+            })
+            .collect();
+        active.sort_by_key(|p| std::cmp::Reverse(p.1 + p.2));
+        for (pid, read, write, (total_read, total_write)) in active.into_iter().take(config.top_n) {
+            let name = process_name(pid).unwrap_or_else(|_| "?".into());
             report.add_finding(Finding {
                 severity: Severity::Info,
                 category: "process".into(),
                 message: format!(
-                    "{} (PID {}) – read {}, write {}",
-                    comm,
-                    pid,
-                    format_bytes(r),
-                    format_bytes(w)
+                    "{name} (PID {pid}) – read {}/s, write {}/s",
+                    format_bytes(read),
+                    format_bytes(write)
                 ),
-                details: Some("Cumulative I/O since process start.".into()),
+                details: Some(format!(
+                    "Since process start: read {}, write {}",
+                    format_bytes(total_read),
+                    format_bytes(total_write)
+                )),
             });
         }
 
-        if report.findings.is_empty() && report.metrics.is_empty() {
-            report.summary = "No significant disk I/O detected.".into();
+        report.summary = if report.findings.is_empty() && report.metrics.is_empty() {
+            "No disk I/O during the measurement".into()
         } else {
-            report.add_recommendation(Recommendation {
-                priority: 2,
-                action: "Use iotop or 'pidstat -d' for live I/O monitoring.".into(),
-                command: Some("iotop -o -b -n 3".into()),
-                explanation: "Identify processes causing I/O spikes.".into(),
-            });
+            "Current disk I/O, measured over 1 second".into()
+        };
+        if !is_root() {
+            report
+                .summary
+                .push_str(" (other users' processes need root)");
         }
 
         report.compute_overall_severity();
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rate;
+    use std::time::Duration;
+
+    #[test]
+    fn rate_is_per_second_and_never_negative() {
+        assert_eq!(rate(1000, 5000, Duration::from_secs(2)), 2000);
+        assert_eq!(rate(5000, 1000, Duration::from_secs(1)), 0);
     }
 }

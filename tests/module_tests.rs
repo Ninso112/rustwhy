@@ -6,7 +6,6 @@ use std::collections::HashMap;
 
 fn default_config() -> ModuleConfig {
     ModuleConfig {
-        verbose: false,
         watch: false,
         interval: 2,
         top_n: 5,

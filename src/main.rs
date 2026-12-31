@@ -8,7 +8,6 @@ use rustwhy::cli::{Cli, Commands, Shell};
 use rustwhy::core::{run_module, DiagnosticModule, ModuleConfig};
 use rustwhy::modules::{all_modules, get_module};
 use rustwhy::output::{write_report_json, write_report_terminal};
-use std::collections::HashMap;
 use std::io::{self, Write};
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,13 +36,16 @@ fn main() -> anyhow::Result<()> {
 
     let (module_name, config) = command_to_module_config(&cli)?;
     let module =
-        get_module(&module_name).ok_or_else(|| anyhow::anyhow!("Unknown module: {module_name}"))?;
+        get_module(module_name).ok_or_else(|| anyhow::anyhow!("Unknown module: {module_name}"))?;
     let rt = tokio::runtime::Runtime::new()?;
 
     if config.watch {
-        run_watch_mode(&rt, module, &config, cli.json, !cli.no_color)?;
+        run_watch_mode(&rt, &module, &config, &cli)?;
     } else {
-        let report = rt.block_on(run_module(module, &config))?;
+        let mut report = rt.block_on(run_module(module, &config))?;
+        if cli.quiet {
+            report.keep_only_problems();
+        }
         let mut stdout = io::stdout().lock();
         if cli.json {
             write_report_json(&mut stdout, &report)?;
@@ -57,11 +59,11 @@ fn main() -> anyhow::Result<()> {
 
 fn run_watch_mode(
     rt: &tokio::runtime::Runtime,
-    module: Arc<dyn DiagnosticModule>,
+    module: &Arc<dyn DiagnosticModule>,
     config: &ModuleConfig,
-    json: bool,
-    use_color: bool,
+    cli: &Cli,
 ) -> anyhow::Result<()> {
+    let (json, use_color) = (cli.json, !cli.no_color);
     let interval = Duration::from_secs(config.interval.max(1));
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
@@ -73,7 +75,10 @@ fn run_watch_mode(
         }
 
         match rt.block_on(run_module(module.clone(), config)) {
-            Ok(report) => {
+            Ok(mut report) => {
+                if cli.quiet {
+                    report.keep_only_problems();
+                }
                 if json {
                     write_report_json(&mut stdout, &report)?;
                 } else {
@@ -95,51 +100,44 @@ fn run_watch_mode(
     }
 }
 
-fn command_to_module_config(cli: &Cli) -> anyhow::Result<(String, ModuleConfig)> {
-    let mut extra = HashMap::new();
-    let config = ModuleConfig {
-        verbose: cli.verbose,
-        watch: false,
-        interval: 2,
-        top_n: 10,
+/// Translate the CLI arguments into the module name and its configuration.
+///
+/// The patterns deliberately avoid `..`: a flag that is added to the CLI but not
+/// handled here is then a compile error instead of silently doing nothing.
+fn command_to_module_config(cli: &Cli) -> anyhow::Result<(&'static str, ModuleConfig)> {
+    let mut config = ModuleConfig {
         json_output: cli.json,
-        extra_args: extra.clone(),
+        ..ModuleConfig::default()
     };
+    let mut set = |key: &str, value: String| config.extra_args.insert(key.into(), value);
 
-    let (name, config) = match &cli.command {
-        Commands::Boot { top, .. } => (
-            "boot".into(),
-            ModuleConfig {
-                top_n: *top,
-                ..config
-            },
-        ),
+    let name = match &cli.command {
+        Commands::Boot { critical, top } => {
+            set("critical", critical.to_string());
+            config.top_n = *top;
+            "boot"
+        }
         Commands::Cpu {
             watch,
             top,
             interval,
-            ..
-        } => (
-            "cpu".into(),
-            ModuleConfig {
-                watch: *watch,
-                top_n: *top,
-                interval: *interval,
-                ..config
-            },
-        ),
-        Commands::Mem { top, swap, .. } => {
-            if *swap {
-                extra.insert("swap".into(), "true".into());
-            }
-            (
-                "mem".into(),
-                ModuleConfig {
-                    top_n: *top,
-                    extra_args: extra,
-                    ..config
-                },
-            )
+            by_user,
+        } => {
+            set("by_user", by_user.to_string());
+            config.top_n = *top;
+            config.watch = *watch;
+            config.interval = *interval;
+            "cpu"
+        }
+        Commands::Mem {
+            detailed,
+            swap,
+            top,
+        } => {
+            set("detailed", detailed.to_string());
+            set("swap", swap.to_string());
+            config.top_n = *top;
+            "mem"
         }
         Commands::Disk {
             path,
@@ -147,144 +145,105 @@ fn command_to_module_config(cli: &Cli) -> anyhow::Result<(String, ModuleConfig)>
             old,
             large,
             hidden,
-            ..
         } => {
-            extra.insert("path".into(), path.clone().unwrap_or_else(|| "/".into()));
-            extra.insert("depth".into(), depth.to_string());
-            if let Some(o) = old {
-                extra.insert("old".into(), o.to_string());
+            set("path", path.clone().unwrap_or_else(|| "/".into()));
+            set("depth", depth.to_string());
+            if let Some(days) = old {
+                set("old", days.to_string());
             }
-            if let Some(ref l) = large {
-                extra.insert("large".into(), l.clone());
+            if let Some(size) = large {
+                set("large", size.clone());
             }
-            extra.insert("hidden".into(), hidden.to_string());
-            (
-                "disk".into(),
-                ModuleConfig {
-                    extra_args: extra,
-                    ..config
-                },
-            )
+            set("hidden", hidden.to_string());
+            "disk"
         }
         Commands::Io {
             watch,
+            device,
             top,
             interval,
-            device,
-            ..
         } => {
-            if let Some(ref d) = device {
-                extra.insert("device".into(), d.clone());
+            if let Some(device) = device {
+                set("device", device.clone());
             }
-            (
-                "io".into(),
-                ModuleConfig {
-                    watch: *watch,
-                    top_n: *top,
-                    interval: *interval,
-                    extra_args: extra,
-                    ..config
-                },
-            )
+            config.top_n = *top;
+            config.watch = *watch;
+            config.interval = *interval;
+            "io"
         }
-        Commands::Net { host, .. } => {
-            extra.insert("host".into(), host.clone());
-            (
-                "net".into(),
-                ModuleConfig {
-                    extra_args: extra,
-                    ..config
-                },
-            )
+        Commands::Net {
+            host,
+            dns_only,
+            count,
+        } => {
+            set("host", host.clone());
+            set("dns_only", dns_only.to_string());
+            set("count", count.to_string());
+            "net"
         }
         Commands::Fan {
             watch,
             interval,
             threshold,
-            ..
         } => {
-            if let Some(t) = threshold {
-                extra.insert("threshold".into(), t.to_string());
+            if let Some(rpm) = threshold {
+                set("threshold", rpm.to_string());
             }
-            (
-                "fan".into(),
-                ModuleConfig {
-                    watch: *watch,
-                    interval: *interval,
-                    extra_args: extra,
-                    ..config
-                },
-            )
+            config.watch = *watch;
+            config.interval = *interval;
+            "fan"
         }
         Commands::Temp {
             watch,
-            interval,
             critical,
-            ..
+            interval,
         } => {
-            extra.insert("critical".into(), critical.to_string());
-            (
-                "temp".into(),
-                ModuleConfig {
-                    watch: *watch,
-                    interval: *interval,
-                    extra_args: extra,
-                    ..config
-                },
-            )
+            set("critical", critical.to_string());
+            config.watch = *watch;
+            config.interval = *interval;
+            "temp"
         }
-        Commands::Gpu { .. } => ("gpu".into(), config),
-        Commands::Batt { detailed, .. } => {
-            extra.insert("detailed".into(), detailed.to_string());
-            (
-                "batt".into(),
-                ModuleConfig {
-                    extra_args: extra,
-                    ..config
-                },
-            )
+        Commands::Gpu { watch, interval } => {
+            config.watch = *watch;
+            config.interval = *interval;
+            "gpu"
         }
-        Commands::Sleep { inhibitors, .. } => {
-            extra.insert("inhibitors".into(), inhibitors.to_string());
-            (
-                "sleep".into(),
-                ModuleConfig {
-                    extra_args: extra,
-                    ..config
-                },
-            )
+        Commands::Batt {
+            watch,
+            detailed,
+            interval,
+        } => {
+            set("detailed", detailed.to_string());
+            config.watch = *watch;
+            config.interval = *interval;
+            "batt"
         }
-        Commands::Usb { device, dmesg, .. } => {
-            if let Some(ref d) = device {
-                extra.insert("device".into(), d.clone());
+        Commands::Sleep {
+            inhibitors,
+            wake_sources,
+        } => {
+            set("inhibitors", inhibitors.to_string());
+            set("wake_sources", wake_sources.to_string());
+            "sleep"
+        }
+        Commands::Usb { device, dmesg } => {
+            if let Some(device) = device {
+                set("device", device.clone());
             }
-            extra.insert("dmesg".into(), dmesg.to_string());
-            (
-                "usb".into(),
-                ModuleConfig {
-                    extra_args: extra,
-                    ..config
-                },
-            )
+            set("dmesg", dmesg.to_string());
+            "usb"
         }
         Commands::Mount {
             mountpoint,
             nfs,
             options,
-            ..
         } => {
-            if let Some(ref m) = mountpoint {
-                extra.insert("mountpoint".into(), m.clone());
+            if let Some(mountpoint) = mountpoint {
+                set("mountpoint", mountpoint.clone());
             }
-            extra.insert("nfs".into(), nfs.to_string());
-            extra.insert("options".into(), options.to_string());
-            (
-                "mount".into(),
-                ModuleConfig {
-                    extra_args: extra,
-                    ..config
-                },
-            )
+            set("nfs", nfs.to_string());
+            set("options", options.to_string());
+            "mount"
         }
         Commands::All { .. } | Commands::Completions { .. } => {
             anyhow::bail!("Unreachable")
@@ -294,14 +253,9 @@ fn command_to_module_config(cli: &Cli) -> anyhow::Result<(String, ModuleConfig)>
 }
 
 fn run_all_and_output(cli: &Cli, format: &rustwhy::cli::OutputFormat) -> anyhow::Result<()> {
-    let _ = format; // Format flag is currently informational; honor --json
     let config = ModuleConfig {
-        verbose: cli.verbose,
-        watch: false,
-        interval: 2,
-        top_n: 10,
         json_output: cli.json,
-        extra_args: HashMap::new(),
+        ..ModuleConfig::default()
     };
     let modules = all_modules();
     let rt = tokio::runtime::Runtime::new()?;
@@ -316,7 +270,12 @@ fn run_all_and_output(cli: &Cli, format: &rustwhy::cli::OutputFormat) -> anyhow:
                 continue;
             }
             match rt.block_on(run_module(module.clone(), &config)) {
-                Ok(r) => reports.push(r),
+                Ok(mut r) => {
+                    if cli.quiet {
+                        r.keep_only_problems();
+                    }
+                    reports.push(r);
+                }
                 Err(e) => {
                     eprintln!("Module {} failed: {}", module.name(), e);
                 }
@@ -330,7 +289,12 @@ fn run_all_and_output(cli: &Cli, format: &rustwhy::cli::OutputFormat) -> anyhow:
                 continue;
             }
             match rt.block_on(run_module(module.clone(), &config)) {
-                Ok(report) => write_report_terminal(&mut stdout, &report, !cli.no_color)?,
+                Ok(mut report) => {
+                    if cli.quiet {
+                        report.keep_only_problems();
+                    }
+                    write_report_terminal(&mut stdout, &report, !cli.no_color)?;
+                }
                 Err(e) => {
                     eprintln!("Module {} failed: {}", module.name(), e);
                 }

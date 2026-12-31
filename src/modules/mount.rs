@@ -17,6 +17,11 @@ pub fn module() -> Arc<dyn DiagnosticModule> {
 
 struct MountModule;
 
+/// Whether the mount options contain the exact option `ro` (not e.g. `errors=remount-ro`).
+fn is_read_only(options: &str) -> bool {
+    options.split(',').any(|o| o == "ro")
+}
+
 #[async_trait]
 impl DiagnosticModule for MountModule {
     fn name(&self) -> &'static str {
@@ -69,7 +74,7 @@ impl DiagnosticModule for MountModule {
             }
             count += 1;
 
-            if options.contains("ro")
+            if is_read_only(options)
                 && !device.starts_with("tmpfs")
                 && !device.starts_with("cgroup")
             {
@@ -138,5 +143,18 @@ impl DiagnosticModule for MountModule {
 
         report.compute_overall_severity();
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_read_only;
+
+    #[test]
+    fn read_only_matches_exact_option() {
+        assert!(is_read_only("ro,relatime"));
+        assert!(is_read_only("nosuid,ro"));
+        assert!(!is_read_only("rw,relatime,utf8,errors=remount-ro"));
+        assert!(!is_read_only("rw,fd=44,minproto=5,maxproto=5,direct"));
     }
 }

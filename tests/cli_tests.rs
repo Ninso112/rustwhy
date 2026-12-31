@@ -51,3 +51,39 @@ fn completions_bash_prints() {
         .success()
         .stdout(predicate::str::contains("_rustwhy"));
 }
+
+#[test]
+fn quiet_hides_metrics() {
+    Command::cargo_bin("rustwhy")
+        .unwrap()
+        .args(["mem", "--quiet"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Overall Status"))
+        .stdout(predicate::str::contains("Memory total").not());
+}
+
+#[test]
+fn mem_detailed_shows_breakdown() {
+    Command::cargo_bin("rustwhy")
+        .unwrap()
+        .args(["mem", "--detailed"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("File cache"));
+}
+
+#[test]
+fn removed_flags_are_rejected() {
+    for args in [
+        ["mem", "--cache"],
+        ["gpu", "--processes"],
+        ["all", "--format=html"],
+    ] {
+        Command::cargo_bin("rustwhy")
+            .unwrap()
+            .args(args)
+            .assert()
+            .failure();
+    }
+}

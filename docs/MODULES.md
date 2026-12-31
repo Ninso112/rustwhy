@@ -8,7 +8,7 @@ Each module answers a "why" question about the system.
 | cpu    | `rustwhy cpu`   | Why is CPU busy? (load, top processes) |
 | mem    | `rustwhy mem`   | Why is memory full? (/proc/meminfo, top processes) |
 | disk   | `rustwhy disk`  | Why is disk full? (directory sizes, large/old files) |
-| io     | `rustwhy io`    | Why is disk I/O high? (/proc/diskstats, per-process I/O) |
+| io     | `rustwhy io`    | Why is disk I/O high? (current rates from /proc/diskstats and /proc/PID/io, measured over 1 second) |
 | net    | `rustwhy net`   | Why is network slow? (ping, DNS, interfaces) |
 | fan    | `rustwhy fan`   | Why are fans spinning? (hwmon, correlation with temp) |
 | temp   | `rustwhy temp`  | Why is system hot? (thermal zones, throttling) |
@@ -26,7 +26,7 @@ The GPU module provides comprehensive diagnostics across all major GPU vendors w
 
 **Supported Vendors:**
 - **NVIDIA** - Via nvidia-smi and optional NVML library
-- **AMD** - Via rocm-smi, radeontop, and sysfs
+- **AMD** - Via sysfs (amdgpu driver)
 - **Intel** - Via intel_gpu_top and sysfs
 
 **Collected Metrics:**
@@ -48,7 +48,6 @@ The GPU module provides comprehensive diagnostics across all major GPU vendors w
 ```bash
 rustwhy gpu              # Analyze all GPUs
 rustwhy gpu --watch      # Real-time monitoring
-rustwhy gpu --verbose    # Detailed output
 ```
 
 For complete GPU documentation, see [GPU_SUPPORT.md](GPU_SUPPORT.md).

@@ -17,9 +17,6 @@ The module automatically detects all GPUs in the system and uses vendor-specific
 # Analyze all GPUs
 rustwhy gpu
 
-# Verbose output with additional details
-rustwhy gpu --verbose
-
 # JSON output for scripting
 rustwhy gpu --json
 ```
@@ -93,26 +90,15 @@ nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature
 
 #### AMD Backend
 
-**Primary Methods** (in order of preference):
-1. **rocm-smi** (for ROCm-enabled GPUs)
-   ```bash
-   rocm-smi --showuse --showmeminfo vram --showtemp
-   ```
-
-2. **radeontop** (for monitoring utilization)
-   ```bash
-   radeontop -d 1 -l 1
-   ```
-
-3. **sysfs** (amdgpu driver)
+**Primary Method**: sysfs (amdgpu driver), no extra tools needed
+   - Utilization: `/sys/class/drm/cardX/device/gpu_busy_percent`
    - Memory: `/sys/class/drm/cardX/device/mem_info_vram_{total,used}`
    - Temperature: `/sys/class/drm/cardX/device/hwmon/hwmon*/temp1_input`
-   - Power: `/sys/class/drm/cardX/device/hwmon/hwmon*/power1_average`
+   - Power: `/sys/class/drm/cardX/device/hwmon/hwmon*/power1_average` (or `power1_input`)
    - Fan: `/sys/class/drm/cardX/device/hwmon/hwmon*/fan1_input`
 
 **Requirements**:
 - amdgpu driver (kernel 4.2+)
-- Optional: `rocm-smi` or `radeontop` for detailed stats
 
 #### Intel Backend
 
@@ -310,13 +296,11 @@ Overall Status: ✅ OK - 1 GPU(s) detected and operating normally
 
 ### "Failed to get stats for AMD GPU"
 
-**Cause**: AMD tools not installed or driver issue
+**Cause**: amdgpu driver not loaded
 
 **Solutions**:
-1. Install `radeontop`: `sudo apt install radeontop`
-2. For ROCm GPUs, install ROCm suite
-3. Check if amdgpu driver is loaded: `lsmod | grep amdgpu`
-4. Some stats require root access; try with `sudo`
+1. Check if amdgpu driver is loaded: `lsmod | grep amdgpu`
+2. Some stats require root access; try with `sudo`
 
 ### "Unknown GPU vendor"
 
@@ -334,48 +318,6 @@ Some metrics may not be available depending on:
 - **GPU model**: Budget models may not report all metrics
 - **Tool availability**: Install vendor-specific tools for complete data
 - **Permissions**: Some stats require root access
-
-## Advanced Usage
-
-### Filter by Vendor
-
-```bash
-# Only show NVIDIA GPUs (if multiple vendors present)
-rustwhy gpu --nvidia
-
-# Only show AMD GPUs
-rustwhy gpu --amd
-
-# Only show Intel GPUs
-rustwhy gpu --intel
-```
-
-**Note**: Filtering flags are parsed but currently show all detected GPUs. Full filtering coming in future release.
-
-### Show GPU Processes
-
-```bash
-# Show which processes are using the GPU
-rustwhy gpu --processes
-```
-
-**Requirements**:
-- NVIDIA: `nvidia-smi` (automatically included)
-- AMD: ROCm or manual `/proc` inspection
-- Intel: Limited support
-
-### Detailed Output
-
-```bash
-# Verbose mode shows additional information
-rustwhy gpu --verbose
-```
-
-Verbose mode includes:
-- Idle GPUs (utilization < 5%)
-- Additional device information
-- Fallback method notices
-- Tool availability warnings
 
 ## JSON Output Format
 

@@ -5,8 +5,9 @@ use crate::core::severity::Severity;
 use crate::core::traits::{DiagnosticModule, ModuleConfig};
 use anyhow::Result;
 use async_trait::async_trait;
+use std::collections::HashMap;
 use std::sync::Arc;
-use sysinfo::System;
+use sysinfo::{Pid, Process, System, Uid, Users};
 
 /// Returns the explain high CPU usage and identify top consumers diagnostic module.
 #[must_use]
@@ -15,6 +16,36 @@ pub fn module() -> Arc<dyn DiagnosticModule> {
 }
 
 struct CpuModule;
+
+/// Report the summed CPU usage of each user's processes.
+fn add_usage_by_user(report: &mut DiagnosticReport, processes: &[(&Pid, &Process)], top_n: usize) {
+    let mut by_uid: HashMap<Option<&Uid>, (f32, usize)> = HashMap::new();
+    for (_, process) in processes {
+        let sum = by_uid.entry(process.user_id()).or_default();
+        sum.0 += process.cpu_usage();
+        sum.1 += 1;
+    }
+    let mut usage: Vec<_> = by_uid.into_iter().collect();
+    usage.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0));
+
+    let users = Users::new_with_refreshed_list();
+    for (uid, (percent, count)) in usage.into_iter().take(top_n) {
+        let name = uid.map_or_else(
+            || "unknown user".into(),
+            |uid| {
+                users
+                    .get_user_by_id(uid)
+                    .map_or_else(|| format!("UID {}", **uid), |u| u.name().to_string())
+            },
+        );
+        report.add_finding(Finding {
+            severity: Severity::Info,
+            category: "user".into(),
+            message: format!("{name} uses {percent:.1}% CPU"),
+            details: Some(format!("{count} processes; 100% equals one core")),
+        });
+    }
+}
 
 #[async_trait]
 impl DiagnosticModule for CpuModule {
@@ -82,12 +113,26 @@ impl DiagnosticModule for CpuModule {
         });
 
         let top_n = config.top_n;
-        let mut processes: Vec<_> = sys.processes().iter().collect();
+        // sysinfo also lists threads on Linux; also leave out our own measuring overhead.
+        let own_pid = std::process::id();
+        let mut processes: Vec<_> = sys
+            .processes()
+            .iter()
+            .filter(|(pid, p)| p.thread_kind().is_none() && pid.as_u32() != own_pid)
+            .collect();
         processes.sort_by(|a, b| {
             b.1.cpu_usage()
                 .partial_cmp(&a.1.cpu_usage())
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+        if config
+            .extra_args
+            .get("by_user")
+            .is_some_and(|s| s == "true")
+        {
+            add_usage_by_user(&mut report, &processes, top_n);
+            processes.clear();
+        }
         let top_processes: Vec<_> = processes.into_iter().take(top_n).collect();
 
         for (pid, proc_ref) in top_processes {

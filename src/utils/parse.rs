@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn parse_f64_basic() {
-        assert_eq!(parse_f64("3.14"), Some(3.14));
+        assert_eq!(parse_f64("2.5"), Some(2.5));
         assert_eq!(parse_f64("-1.5"), Some(-1.5));
         assert_eq!(parse_f64("nope"), None);
     }

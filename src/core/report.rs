@@ -101,6 +101,13 @@ impl DiagnosticReport {
         self.findings.push(finding);
     }
 
+    /// Drop everything except findings that need attention (`--quiet`).
+    pub fn keep_only_problems(&mut self) {
+        self.findings.retain(|f| f.severity >= Severity::Warning);
+        self.metrics.clear();
+        self.recommendations.clear();
+    }
+
     /// Add a recommendation.
     pub fn add_recommendation(&mut self, rec: Recommendation) {
         self.recommendations.push(rec);
@@ -138,6 +145,22 @@ mod tests {
         });
         assert_eq!(report.overall_severity, Severity::Warning);
         assert_eq!(report.findings.len(), 1);
+    }
+
+    #[test]
+    fn keep_only_problems_drops_info() {
+        let mut report = DiagnosticReport::new("cpu", "ok");
+        for severity in [Severity::Info, Severity::Warning] {
+            report.add_finding(Finding {
+                severity,
+                category: "cpu".into(),
+                message: "m".into(),
+                details: None,
+            });
+        }
+        report.keep_only_problems();
+        assert_eq!(report.findings.len(), 1);
+        assert_eq!(report.overall_severity, Severity::Warning);
     }
 
     #[test]
