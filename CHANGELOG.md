@@ -7,11 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-31
+
+First release. Entries under Changed and Fixed, including the breaking ones, refer to earlier builds from git (e.g. `rustwhy-git`).
+
 ### Added
 
+- Unified CLI with 13 diagnostic modules: `boot`, `cpu`, `mem`, `disk`, `io`, `net`, `fan`, `temp`, `gpu`, `batt`, `sleep`, `usb`, `mount`.
+- CPU module: load average, overall CPU usage, top processes, actionable recommendations.
+- **GPU module: comprehensive multi-vendor support**
+  - Automatic detection for NVIDIA, AMD, and Intel GPUs.
+  - Vendor-specific backends: `nvidia-smi` (NVIDIA), sysfs (AMD), `intel_gpu_top` (Intel).
+  - Graceful fallback to sysfs when vendor tools are unavailable.
+  - Metrics: utilization, VRAM usage, temperature, power draw, fan speed, clock speed.
+  - Multi-GPU support with per-device statistics.
+  - Temperature and utilization thresholds with severity levels.
+  - Vendor-specific recommendations and monitoring commands.
+- Terminal (colored) and JSON output formats.
+- Shell completions for bash, zsh, fish, and PowerShell.
+- Real-time watch mode for `cpu`, `io`, `fan`, `temp`, `gpu`, and `batt`.
+- CI workflows: `check`, `fmt`, `clippy`, `test`, `build`.
+- Security audit workflow (`cargo audit`) and release workflow (builds Linux binaries on tag).
+- Documentation: `ARCHITECTURE`, `MODULES`, `DEVELOPMENT`, `CONTRIBUTING`, `API`, `GPU_SUPPORT`.
+- Security policy (`SECURITY.md`) and community guidelines.
+- Comprehensive project status documentation.
 - Flags that were accepted but ignored now work: `--quiet`, `boot --critical`, `cpu --by-user`, `mem --detailed`, `net --count`, `net --dns-only`, `gpu --watch`, `batt --watch` and `sleep --wake-sources`. `gpu` and `batt` also accept `--interval`.
-- Watch mode implementation in `main.rs` for `cpu`, `io`, `fan`, `temp`, and `gpu` (previously a no-op flag).
 - Unit tests for `core::severity`, `core::report`, `utils::parse`, and `utils::format`.
+
+### Changed
+
+- **Breaking:** removed flags that had no useful effect: `--verbose`, `boot --blame/--time`, `mem --cache`, `net --full/--interfaces`, `fan --all-sensors`, `temp --all-sensors`, `gpu --nvidia/--amd/--intel/--processes`, `batt --wakeups/--history`, `sleep --history/--test`, `usb --tree/--power`, `mount --all/--check` and `all --format html`. What `--blame`, `--time`, `--interfaces`, `--all-sensors` and `mount --all` asked for is always shown.
+- **Breaking:** `fan --threshold` takes RPM; it used to be documented as °C and was multiplied by 100.
+- `rustwhy all` reports only filesystem usage for `disk`; run `rustwhy disk <path>` for a full scan.
+- Removed the unused `regex` dependency.
+- `run_module` now dispatches module work through `tokio::task::spawn_blocking` so synchronous procfs/sysfs reads never stall the async runtime.
+- Removed unused dependencies from `Cargo.toml`: `nix`, `procfs`, `dns-lookup`, `surge-ping`, `reqwest`, `lazy_static`, `indicatif`, `console`, `tracing`, `tracing-subscriber`, `thiserror`, `toml`, `nvml-wrapper`, `mockall`. Keeps the `nvidia` feature as a no-op stub for now (NVML bindings are no longer wired in).
+- Enhanced README with better GitHub formatting, expanded examples, and a roadmap section.
+- Improved module documentation with a detailed GPU support guide.
 
 ### Fixed
 
@@ -26,51 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mem` module: `--swap` flag was effectively always on; the inverted `is_none_or` check now correctly defaults to off.
 - `batt` module: `upower` recommendation was always emitted, even when no battery was present.
 - `net` module: DNS resolution emitted a `Severity::Ok` finding, which contradicted the severity ordering; now reported as a `Metric` and a real `Warning` finding on failure.
-- `boot` module: the `systemd-analyze blame` regex was matched against `Option<&Regex>` on every line; now compiled once before the loop and consumed by `if let Ok(re) = ...` (avoids the redundant `.ok()` clippy lint).
 - `terminal` output: silently swallowed every `writeln!` error with `let _ = ...`; now returns `anyhow::Result` so the binary can surface broken pipes and disk-full conditions.
-
-### Changed
-
-- **Breaking:** removed flags that had no useful effect: `--verbose`, `boot --blame/--time`, `mem --cache`, `net --full/--interfaces`, `fan --all-sensors`, `temp --all-sensors`, `gpu --nvidia/--amd/--intel/--processes`, `batt --wakeups/--history`, `sleep --history/--test`, `usb --tree/--power`, `mount --all/--check` and `all --format html`. What `--blame`, `--time`, `--interfaces`, `--all-sensors` and `mount --all` asked for is always shown.
-- **Breaking:** `fan --threshold` takes RPM; it used to be documented as °C and was multiplied by 100.
-- `rustwhy all` reports only filesystem usage for `disk`; run `rustwhy disk <path>` for a full scan.
-- Removed the unused `regex` dependency.
-- `run_module` now dispatches module work through `tokio::task::spawn_blocking` so synchronous procfs/sysfs reads never stall the async runtime.
-- Removed unused dependencies from `Cargo.toml`: `nix`, `procfs`, `dns-lookup`, `surge-ping`, `reqwest`, `lazy_static`, `indicatif`, `console`, `tracing`, `tracing-subscriber`, `thiserror`, `toml`, `nvml-wrapper`, `mockall`. Keeps the `nvidia` feature as a no-op stub for now (NVML bindings are no longer wired in).
-
-## [0.1.0] - 2026-08-13
-
-First stable release with complete GPU multi-vendor support.
-
-### Added
-
-- Unified CLI with 13 diagnostic modules: `boot`, `cpu`, `mem`, `disk`, `io`, `net`, `fan`, `temp`, `gpu`, `batt`, `sleep`, `usb`, `mount`.
-- CPU module: load average, overall CPU usage, top processes, actionable recommendations.
-- **GPU module: comprehensive multi-vendor support**
-  - Automatic detection for NVIDIA, AMD, and Intel GPUs.
-  - Vendor-specific backends (`nvidia-smi`, `rocm-smi`, `radeontop`, `intel_gpu_top`).
-  - Graceful fallback to sysfs when vendor tools are unavailable.
-  - Metrics: utilization, VRAM usage, temperature, power draw, fan speed, clock speed.
-  - Multi-GPU support with per-device statistics.
-  - Temperature and utilization thresholds with severity levels.
-  - Vendor-specific recommendations and monitoring commands.
-- Stub implementations for all remaining modules (findings + placeholders for full logic).
-- Terminal (colored) and JSON output formats.
-- Shell completions for bash, zsh, fish, and PowerShell.
-- Real-time watch mode for `cpu`, `io`, `fan`, `temp`, and `gpu`.
-- CI workflows: `check`, `fmt`, `clippy`, `test`, `build`.
-- Security audit workflow (`cargo audit`) and release workflow (builds Linux binaries on tag).
-- Documentation: `ARCHITECTURE`, `MODULES`, `DEVELOPMENT`, `CONTRIBUTING`, `API`, `GPU_SUPPORT`.
-- Security policy (`SECURITY.md`) and community guidelines.
-- Comprehensive project status documentation.
-
-### Changed
-
-- Enhanced README with better GitHub formatting, expanded examples, and a roadmap section.
-- Improved module documentation with a detailed GPU support guide.
-
-### Fixed
-
 - Return full value in `parse_key_value` instead of only the first whitespace token.
 - Enforce timeout in `run_cmd_timeout` instead of ignoring the parameter.
 - Emit a finding for the battery warning level (10-20%).
@@ -78,7 +66,6 @@ First stable release with complete GPU multi-vendor support.
 - Parse time units (ms/s/min) from `systemd-analyze blame` output.
 - Remove unused `--quick` flag from `Commands::All` (dead code).
 - Skip unavailable modules silently in `run_all_and_output`.
-- Respect `--swap` flag in `mem` module (default to false).
 - Prevent integer overflow in I/O byte totals, sort comparison, `diskstats` sector-to-byte conversion, `disk` `dir_sizes` accumulation, and `parse_size_human`.
 - Prevent division by zero in GPU memory percentage and CPU-average calculations.
 - Resolve cast warnings (`try_from`, targeted `#[allow]`).
