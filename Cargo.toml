@@ -50,11 +50,6 @@ humantime = "2"
 users = "0.11"
 which = "6"
 
-[features]
-default = []
-nvidia = []
-all = ["nvidia"]
-
 [dev-dependencies]
 assert_cmd = "2"
 predicates = "3"

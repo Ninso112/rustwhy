@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Cargo features `nvidia` and `all`: they had no effect. NVIDIA GPUs are supported without them through `nvidia-smi`; builds that pass `--features nvidia` must drop the flag.
+- `docs/PROJECT_STATUS.md`, which was outdated.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added
