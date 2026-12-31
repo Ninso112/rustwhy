@@ -49,7 +49,7 @@ No Rust toolchain required.
 
 ```bash
 # Download and unpack the latest release
-curl -L https://github.com/Ninso112/rustwhy/releases/latest/download/rustwhy-v0.1.0-x86_64-unknown-linux-gnu.tar.gz \
+curl -L https://github.com/Ninso112/rustwhy/releases/latest/download/rustwhy-v0.2.0-x86_64-unknown-linux-gnu.tar.gz \
   | sudo tar -xz -C /usr/local/bin rustwhy
 
 # Verify
