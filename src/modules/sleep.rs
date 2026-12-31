@@ -193,9 +193,10 @@ impl DiagnosticModule for SleepModule {
 
         report.add_recommendation(Recommendation {
             priority: 3,
-            action: "Check journal for suspend/resume: journalctl -b -u sleep.target.".into(),
-            command: Some("journalctl -b -u sleep.target".into()),
-            explanation: "Shows last sleep/resume events.".into(),
+            action: "See when and why the system last woke up.".into(),
+            command: Some("rustwhy wake".into()),
+            explanation: "Shows the last wakeups and their cause, if the kernel recorded it."
+                .into(),
         });
 
         report.compute_overall_severity();
